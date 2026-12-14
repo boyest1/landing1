@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FUTOI · открытые позиции физлиц и юрлиц</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #21262d;
+    --text: #e6edf3; --muted: #8b949e;
+    --green: #3fb950; --red: #f85149; --blue: #58a6ff; --orange: #d29922; --violet: #bc8cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 16px 16px 40px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; }
+  h1 small { color: var(--muted); font-weight: 400; }
+  select {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font-size: 14px;
+  }
+  .badge {
+    font-size: 11px; font-weight: 600; letter-spacing: .4px; padding: 3px 8px;
+    border-radius: 20px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+  }
+  .badge.apim   { color: #0d1117; background: var(--green); border-color: var(--green); }
+  .badge.public { color: #0d1117; background: var(--orange); border-color: var(--orange); }
+  .badge.demo   { color: #0d1117; background: var(--violet); border-color: var(--violet); }
+  .status { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #6e7681; flex: none; }
+  .dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.warn { background: var(--orange); box-shadow: 0 0 6px var(--orange); }
+  .dot.err { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .status-text { text-align: right; }
+  .status-text .main { font-size: 13px; }
+  .status-text .sub { font-size: 11px; color: var(--muted); max-width: 420px; }
+
+  .banner {
+    display: none; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px;
+    font-size: 13px; border: 1px solid;
+  }
+  .banner.show { display: block; }
+  .banner.demo { border-color: var(--violet); background: rgba(188,140,255,.08); }
+  .banner.public { border-color: var(--orange); background: rgba(210,153,34,.08); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 10px; text-transform: uppercase; letter-spacing: .6px; }
+
+  table.panel { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.panel th, table.panel td { padding: 7px 10px; text-align: right; }
+  table.panel th { color: var(--muted); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border); }
+  table.panel th:first-child, table.panel td:first-child { text-align: left; }
+  table.panel td:first-child { color: var(--muted); }
+  table.panel tr:nth-child(odd) td { background: rgba(255,255,255,.015); }
+  .num { font-size: 15px; }
+  .up { color: var(--green); } .down { color: var(--red); } .zero { color: var(--muted); }
+  .panel-meta { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+  canvas { width: 100%; height: 260px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+
+  table.hist { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  table.hist th, table.hist td { padding: 5px 8px; text-align: right; border-bottom: 1px solid rgba(33,38,45,.6); }
+  table.hist th { color: var(--muted); font-size: 12px; }
+  table.hist th:first-child, table.hist td:first-child { text-align: left; color: var(--muted); }
+  .delta { font-size: 11px; margin-left: 6px; }
+  .empty { color: var(--muted); padding: 22px 0; text-align: center; font-size: 13px; }
+
+  footer { color: var(--muted); font-size: 12px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>FUTOI <small>· открытые позиции физлиц и юрлиц, MOEX AlgoPack</small></h1>
+    <select id="secid-select"></select>
+    <span class="badge" id="mode-badge">…</span>
+    <div class="status">
+      <span class="dot" id="status-dot"></span>
+      <div class="status-text">
+        <div class="main" id="status-main">подключение…</div>
+        <div class="sub" id="status-sub"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner demo" id="demo-banner">ДЕМО-режим: синтетические данные (случайное блуждание от реального среза) — только для проверки интерфейса. Реальные данные появятся с ключом AlgoPack в config.json.</div>
+  <div class="banner public" id="public-banner">Публичный режим (без ключа): ISS отдаёт FUTOI с задержкой 14 дней, панель показывает данные за указанную дату. Вставьте ключ AlgoPack в config.json, чтобы видеть срезы в реальном времени.</div>
+
+  <section class="card" id="panel-card">
+    <h2>Панель FUTOI</h2>
+    <table class="panel">
+      <thead>
+        <tr>
+          <th>Метрика</th>
+          <th id="col-0">Ф.Лонг</th><th id="col-1">Ф.Шорт</th>
+          <th id="col-2">Ю.Лонг</th><th id="col-3">Ю.Шорт</th>
+        </tr>
+      </thead>
+      <tbody id="panel-body"></tbody>
+    </table>
+    <div class="panel-meta" id="panel-meta"></div>
+  </section>
+
+  <section class="card" id="empty-card" style="display:none">
+    <div class="empty" id="empty-text">Данных пока нет. Сборщик запущен: первый опрос ISS занимает до минуты, история подгружается автоматически.</div>
+  </section>
+
+  <section class="card">
+    <h2>Открытые позиции по срезам</h2>
+    <canvas id="chart"></canvas>
+    <div class="legend">
+      <span><i style="background:var(--green)"></i>Ф.Лонг</span>
+      <span><i style="background:var(--red)"></i>Ф.Шорт</span>
+      <span><i style="background:var(--blue)"></i>Ю.Лонг</span>
+      <span><i style="background:var(--orange)"></i>Ю.Шорт</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Последние срезы · Δ к предыдущему срезу</h2>
+    <table class="hist">
+      <thead><tr>
+        <th>Время (МСК)</th><th>Ф.Лонг</th><th>Ф.Шорт</th><th>Ю.Лонг</th><th>Ю.Шорт</th>
+      </tr></thead>
+      <tbody id="hist-body"></tbody>
+    </table>
+  </section>
+
+  <footer>Этап 1: сборщик ISS → SQLite (append-only) → панель в браузере. График с метками Ф/Ю на свечах и Telegram-алерты — этап 2.</footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = { secid: null, mode: null, asOf: null, histLoaded: false };
+
+const SERIES = [
+  { key: "pl", label: "Ф.Лонг", color: "#3fb950" },
+  { key: "ps", label: "Ф.Шорт", color: "#f85149" },
+  { key: "jl", label: "Ю.Лонг", color: "#58a6ff" },
+  { key: "js", label: "Ю.Шорт", color: "#d29922" },
+];
+
+const intFmt = new Intl.NumberFormat("ru-RU");
+const compactFmt = new Intl.NumberFormat("ru-RU", { notation: "compact", maximumFractionDigits: 1 });
+
+function fmtInt(v) { return v === null || v === undefined ? "—" : intFmt.format(v); }
+function fmtDelta(v, frac) {
+  if (v === null || v === undefined) return { text: "—", cls: "zero" };
+  const s = (v > 0 ? "+" : "") + (frac ? v.toFixed(2) : intFmt.format(Math.round(v)));
+  return { text: s, cls: v > 0 ? "up" : (v < 0 ? "down" : "zero") };
+}
+function shortTime(iso) {
+  if (!iso) return "—";
+  const [d, t] = iso.split(" ");
+  const [, m, day] = d.split("-");
+  return `${day}.${m} ${t.slice(0, 5)}`;
+}
+
+async function getJSON(url) {
+  const resp = await fetch(url, { cache: "no-store" });
+  if (!resp.ok) throw new Error("HTTP " + resp.status);
+  return resp.json();
+}
+
+function setStatus(kind, main, sub) {
+  $("status-dot").className = "dot " + kind;
+  $("status-main").textContent = main;
+  $("status-sub").textContent = sub || "";
+}
+
+function renderBadge(mode) {
+  const badge = $("mode-badge");
+  if (mode === "apim") { badge.textContent = "КЛЮЧ ALGOPACK"; badge.className = "badge apim"; }
+  else if (mode === "public") { badge.textContent = "ПУБЛИЧНЫЙ · ЗАДЕРЖКА 14 ДН"; badge.className = "badge public"; }
+  else { badge.textContent = "ДЕМО"; badge.className = "badge demo"; }
+  $("demo-banner").classList.toggle("show", mode === "demo");
+  $("public-banner").classList.toggle("show", mode === "public");
+}
+
+function renderPanel(panel) {
+  const body = $("panel-body");
+  body.textContent = "";
+  for (const row of panel.rows) {
+    const tr = document.createElement("tr");
+    const td0 = document.createElement("td");
+    td0.textContent = row.label;
+    tr.appendChild(td0);
+    row.values.forEach((v, i) => {
+      const td = document.createElement("td");
+      td.className = "num";
+      if (row.fmt === "int") {
+        td.textContent = fmtInt(v);
+      } else if (row.fmt === "float") {
+        td.textContent = v === null || v === undefined ? "—" : v.toFixed(2);
+      } else if (row.fmt === "delta") {
+        const d = fmtDelta(v, false);
+        td.textContent = d.text; td.classList.add(d.cls);
+      } else {
+        const d = fmtDelta(v, true);
+        td.textContent = d.text; td.classList.add(d.cls);
+      }
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  }
+  const parts = ["срез: " + shortTime(panel.as_of)];
+  if (panel.ref_time) parts.push("пред. закрытие: " + shortTime(panel.ref_time));
+  if (panel.prev_time) parts.push("пред. срез: " + shortTime(panel.prev_time));
+  $("panel-meta").textContent = parts.join("  ·  ");
+}
+
+function renderStatus(st, mode) {
+  if (st.last_error) {
+    setStatus("err", "ошибка сборщика", st.last_error);
+  } else if (st.clearing_until) {
+    setStatus("warn", "клиринг МСК, опрос приостановлен", (st.clearing_until || "") + " · следующий опрос: " + shortTime(st.next_poll_at));
+  } else if (st.last_ok_at) {
+    setStatus("ok", "сборщик работает, опрос ок " + shortTime(st.last_ok_at), st.last_summary || "");
+  } else {
+    setStatus("warn", "первый опрос ISS…", st.next_poll_at ? "следующий опрос: " + shortTime(st.next_poll_at) : "");
+  }
+}
+
+async function refreshState() {
+  try {
+    const secid = state.secid || "";
+    const data = await getJSON("/api/state" + (secid ? "?secid=" + encodeURIComponent(secid) : ""));
+    state.secid = data.secid;
+    if (state.mode !== data.mode) { state.mode = data.mode; renderBadge(data.mode); }
+    renderStatus(data.status || {}, data.mode);
+
+    const pubBanner = $("public-banner");
+    if (data.mode === "public") {
+      pubBanner.textContent = "Публичный режим (без ключа): ISS отдаёт FUTOI с задержкой " +
+        (data.public_delay_days || 14) + " дней — панель показывает срезы " +
+        (data.panel ? "по " + shortTime(data.panel.as_of) : "последней доступной даты") +
+        ". Вставьте ключ AlgoPack в config.json, чтобы видеть данные в реальном времени.";
+    }
+
+    if (data.panel) {
+      $("panel-card").style.display = "";
+      $("empty-card").style.display = "none";
+      const changed = state.asOf !== data.panel.as_of;
+      state.asOf = data.panel.as_of;
+      renderPanel(data.panel);
+      if (changed && state.histLoaded) refreshHistory();
+    } else {
+      $("panel-card").style.display = "none";
+      $("empty-card").style.display = "";
+    }
+  } catch (e) {
+    setStatus("err", "нет связи с сервером терминала", String(e));
+  }
+}
+
+function drawChart(slices) {
+  const canvas = $("chart");
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const padL = 64, padR = 12, padT = 8, padB = 22;
+  const data = slices.slice(-240);
+  const n = data.length;
+  if (!n) return;
+
+  let min = Infinity, max = -Infinity;
+  for (const s of data) for (const ser of SERIES) {
+    const v = s[ser.key];
+    if (v !== null && v !== undefined) { if (v < min) min = v; if (v > max) max = v; }
+  }
+  if (min === Infinity) return;
+  const pad = (max - min) * 0.06 || Math.abs(max) * 0.01 || 1;
+  min -= pad; max += pad;
+  const X = (i) => padL + (n === 1 ? 0 : (W - padL - padR) * i / (n - 1));
+  const Y = (v) => padT + (H - padT - padB) * (1 - (v - min) / (max - min));
+
+  ctx.font = "11px -apple-system, 'Segoe UI', Roboto, Arial";
+  ctx.fillStyle = "#8b949e";
+  ctx.strokeStyle = "#21262d";
+  ctx.lineWidth = 1;
+  for (let g = 0; g <= 4; g++) {
+    const v = min + (max - min) * g / 4;
+    const y = Y(v);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.textAlign = "right";
+    ctx.fillText(compactFmt.format(Math.round(v)), padL - 6, y + 4);
+  }
+  const step = Math.max(1, Math.ceil(n / 8));
+  ctx.textAlign = "center";
+  for (let i = 0; i < n; i += step) {
+    const s = data[i];
+    const [, t] = s.t.split(" ");
+    ctx.fillText(t.slice(0, 5), X(i), H - 6);
+  }
+
+  for (const ser of SERIES) {
+    ctx.strokeStyle = ser.color; ctx.lineWidth = 1.6; ctx.beginPath();
+    let started = false;
+    data.forEach((s, i) => {
+      const v = s[ser.key];
+      if (v === null || v === undefined) { started = false; return; }
+      const x = X(i), y = Y(v);
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+}
+
+function renderHistory(slices) {
+  const body = $("hist-body");
+  body.textContent = "";
+  const rows = slices.slice(-30).reverse();
+  for (const s of rows) {
+    const tr = document.createElement("tr");
+    const td0 = document.createElement("td");
+    td0.textContent = s.t.replace("T", " ").slice(0, 16);
+    tr.appendChild(td0);
+    for (const ser of SERIES) {
+      const td = document.createElement("td");
+      const b = document.createElement("b");
+      b.textContent = fmtInt(s[ser.key]);
+      td.appendChild(b);
+      const d = s["d_" + ser.key];
+      if (d !== null && d !== undefined) {
+        const span = document.createElement("span");
+        const f = fmtDelta(d, false);
+        span.className = "delta " + f.cls;
+        span.textContent = f.text;
+        td.appendChild(span);
+      }
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+}
+
+async function refreshHistory() {
+  try {
+    const secid = state.secid || "";
+    const data = await getJSON("/api/history?limit=400" + (secid ? "&secid=" + encodeURIComponent(secid) : ""));
+    state.histLoaded = true;
+    drawChart(data.slices || []);
+    renderHistory(data.slices || []);
+  } catch (e) { /* график обновится на следующем цикле */ }
+}
+
+async function initInstruments() {
+  const data = await getJSON("/api/instruments");
+  const sel = $("secid-select");
+  for (const s of data.instruments) {
+    const opt = document.createElement("option");
+    opt.value = s; opt.textContent = s;
+    sel.appendChild(opt);
+  }
+  sel.value = data.instruments[0];
+  state.secid = data.instruments[0];
+  state.mode = data.mode;
+  renderBadge(data.mode);
+  sel.addEventListener("change", () => {
+    state.secid = sel.value; state.asOf = null;
+    refreshState(); refreshHistory();
+  });
+}
+
+(async function main() {
+  try { await initInstruments(); } catch (e) { setStatus("err", "нет связи с сервером терминала", String(e)); return; }
+  await refreshState();
+  await refreshHistory();
+  setInterval(refreshState, 15000);
+  setInterval(refreshHistory, 60000);
+})();
+</script>
+</body>
+</html>
